@@ -1,6 +1,9 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { middlewareContexto, middlewareCorrelacion } from './comun/correlacion.js';
+import {
+  middlewareContexto,
+  middlewareCorrelacion,
+} from './comun/correlacion.js';
 import { FiltroErrores } from './comun/filtro-errores.js';
 import { configurarSwagger } from './swagger.js';
 

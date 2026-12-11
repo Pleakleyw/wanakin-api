@@ -1,47 +1,7 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import { PERMISOS } from './proyectos.schemas.js';
 
-// Clases solo para la documentación de Swagger; la validación la hacen los esquemas Zod.
-
-export class CrearProyectoDto {
-  @ApiProperty({ example: 'WanaStreet' }) nombre!: string;
-  @ApiProperty({
-    example: 'wanastreet',
-    description: 'Único; minúsculas, números y guiones. No se puede cambiar.',
-  })
-  slug!: string;
-  @ApiPropertyOptional({ example: 'avisos@wanastreet.pe', nullable: true })
-  correoRemitente?: string | null;
-  @ApiPropertyOptional({ example: 'WanaStreet', nullable: true })
-  correoNombreRemitente?: string | null;
-  @ApiPropertyOptional({ example: 'hola@wanastreet.pe', nullable: true })
-  correoResponderA?: string | null;
-  @ApiPropertyOptional({ example: 30, minimum: 1, maximum: 600 })
-  limitePorMinuto?: number;
-}
-
-export class EditarProyectoDto {
-  @ApiPropertyOptional({ example: 'WanaStreet' }) nombre?: string;
-  @ApiPropertyOptional({ nullable: true }) correoRemitente?: string | null;
-  @ApiPropertyOptional({ nullable: true }) correoNombreRemitente?:
-    string | null;
-  @ApiPropertyOptional({ nullable: true }) correoResponderA?: string | null;
-  @ApiPropertyOptional({ minimum: 1, maximum: 600 }) limitePorMinuto?: number;
-  @ApiPropertyOptional({
-    description: 'true para reactivar un proyecto desactivado',
-  })
-  activo?: boolean;
-}
-
-export class TelegramDto {
-  @ApiProperty({
-    description:
-      'Token que da BotFather. Se guarda cifrado y nunca se devuelve.',
-    format: 'password',
-  })
-  token!: string;
-  @ApiProperty({ example: 'WanaStreetAvisosBot' }) botUsuario!: string;
-}
+// Respuestas para Swagger. Los cuerpos de las peticiones (y sus ejemplos) salen de los esquemas Zod.
 
 export class TelegramEstadoDto {
   @ApiProperty({
@@ -78,16 +38,6 @@ export class PaginaProyectosDto {
   siguienteCursor!: string | null;
 }
 
-export class CrearClaveDto {
-  @ApiProperty({ example: 'Servidor de producción' }) nombre!: string;
-  @ApiProperty({
-    enum: PERMISOS,
-    isArray: true,
-    example: ['notificaciones:enviar', 'contactos:escribir'],
-  })
-  permisos!: string[];
-}
-
 export class ClaveDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ example: 'Servidor de producción' }) nombre!: string;
@@ -105,9 +55,9 @@ export class ClaveDto {
 
 export class ClaveCreadaDto extends ClaveDto {
   @ApiProperty({
-    example: 'wk_3f9a1c0b7d2e4a65_…',
+    example: 'wk_<prefijo>_<secreto>',
     description:
-      'La clave completa. Se muestra UNA sola vez: guárdala ahora, Wanakin solo guarda su hash.',
+      'La clave completa (unos 80 caracteres). Cópiala de "Server response", no de este ejemplo. Se muestra UNA sola vez: guárdala ahora, Wanakin solo guarda su hash.',
   })
   apiKey!: string;
 }

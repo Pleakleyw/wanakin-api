@@ -28,12 +28,21 @@ describe('LoggerWanakin', () => {
         proyecto: 'wanastreet',
         telegramBotToken: '123456:ABC-secreto-del-bot',
         contacto: { email: 'ana@correo.com', telegramChatId: 987654321 },
-        cabeceras: { authorization: 'Bearer eyJ.token', 'x-api-key': 'wk_live_clave' },
+        cabeceras: {
+          authorization: 'Bearer eyJ.token',
+          'x-api-key': 'wk_live_clave',
+        },
       }),
     );
 
     expect(salida).toContain('wanastreet');
-    for (const secreto of ['ABC-secreto-del-bot', 'ana@correo.com', '987654321', 'eyJ.token', 'wk_live_clave']) {
+    for (const secreto of [
+      'ABC-secreto-del-bot',
+      'ana@correo.com',
+      '987654321',
+      'eyJ.token',
+      'wk_live_clave',
+    ]) {
       expect(salida).not.toContain(secreto);
     }
   });
@@ -41,9 +50,14 @@ describe('LoggerWanakin', () => {
   it('agrega el correlationId de la petición en curso a cada línea JSON', () => {
     const logger = crearLogger({ json: true, flattenParams: true });
 
-    const salida = capturarSalida(() => conCorrelacion('orden-1042', () => logger.warn('Telegram lento')));
+    const salida = capturarSalida(() =>
+      conCorrelacion('orden-1042', () => logger.warn('Telegram lento')),
+    );
 
-    expect(JSON.parse(salida)).toMatchObject({ message: 'Telegram lento', correlationId: 'orden-1042' });
+    expect(JSON.parse(salida)).toMatchObject({
+      message: 'Telegram lento',
+      correlationId: 'orden-1042',
+    });
   });
 
   it('limpiarTexto oculta secretos dentro de textos libres (mensajes y pilas de errores)', () => {
@@ -54,7 +68,13 @@ describe('LoggerWanakin', () => {
 
     const limpio = limpiarTexto(texto);
 
-    for (const secreto of ['AAH-abcdef', 'npg_Clave123', 'neondb_owner', 'a1b2c3d4e5f6', 'ana.perez@correo.com']) {
+    for (const secreto of [
+      'AAH-abcdef',
+      'npg_Clave123',
+      'neondb_owner',
+      'a1b2c3d4e5f6',
+      'ana.perez@correo.com',
+    ]) {
       expect(limpio).not.toContain(secreto);
     }
     expect(limpio).toContain('api.telegram.org/bot[OCULTO]/sendMessage');

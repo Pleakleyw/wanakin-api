@@ -21,4 +21,5 @@ export class CifradoService {
 }
 
 /** Contexto del token del bot de un proyecto (va como dato autenticado del cifrado). */
-export const contextoTokenBot = (proyectoId: string) => `proyecto:${proyectoId}:telegramBotToken`;
+export const contextoTokenBot = (proyectoId: string) =>
+  `proyecto:${proyectoId}:telegramBotToken`;

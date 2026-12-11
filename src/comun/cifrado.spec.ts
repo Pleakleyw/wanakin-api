@@ -3,11 +3,14 @@ import { cifrar, descifrar, leerClaveCifrado } from './cifrado.js';
 
 describe('cifrado AES-256-GCM', () => {
   const clave = randomBytes(32);
-  const contexto = 'proyecto:5b1f0a43-8c7e-4c2b-9a51-2f7d9e0c1a11:telegramBotToken';
+  const contexto =
+    'proyecto:5b1f0a43-8c7e-4c2b-9a51-2f7d9e0c1a11:telegramBotToken';
   const token = '123456789:AAH-un_token_de_bot_de_prueba_0123456789';
 
   it('ida y vuelta', () => {
-    expect(descifrar(cifrar(token, clave, contexto), clave, contexto)).toBe(token);
+    expect(descifrar(cifrar(token, clave, contexto), clave, contexto)).toBe(
+      token,
+    );
   });
 
   it('el texto cifrado no contiene el original y cambia cada vez (IV aleatorio)', () => {
@@ -28,7 +31,9 @@ describe('cifrado AES-256-GCM', () => {
 
   it('rechaza otro contexto (copiado a otro proyecto) y otra clave', () => {
     const guardado = cifrar(token, clave, contexto);
-    expect(() => descifrar(guardado, clave, 'proyecto:otro:telegramBotToken')).toThrow();
+    expect(() =>
+      descifrar(guardado, clave, 'proyecto:otro:telegramBotToken'),
+    ).toThrow();
     expect(() => descifrar(guardado, randomBytes(32), contexto)).toThrow();
   });
 
@@ -38,9 +43,17 @@ describe('cifrado AES-256-GCM', () => {
   });
 
   it('la clave debe tener 32 bytes', () => {
-    expect(leerClaveCifrado(randomBytes(32).toString('base64url'))).toHaveLength(32);
-    expect(() => leerClaveCifrado(randomBytes(16).toString('base64url'))).toThrow('32 bytes');
+    expect(
+      leerClaveCifrado(randomBytes(32).toString('base64url')),
+    ).toHaveLength(32);
+    expect(() =>
+      leerClaveCifrado(randomBytes(16).toString('base64url')),
+    ).toThrow('32 bytes');
     // Un carácter inválido no se ignora en silencio.
-    expect(() => leerClaveCifrado(`${randomBytes(32).toString('base64url').slice(0, 42)}!`)).toThrow('32 bytes');
+    expect(() =>
+      leerClaveCifrado(
+        `${randomBytes(32).toString('base64url').slice(0, 42)}!`,
+      ),
+    ).toThrow('32 bytes');
   });
 });

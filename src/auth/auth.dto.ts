@@ -1,14 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/** Solo para la documentación de Swagger. */
-export class LoginDto {
-  @ApiProperty({ example: 'admin@wanastreet.pe' })
-  email!: string;
-
-  @ApiProperty({ example: 'tu-contraseña', format: 'password' })
-  password!: string;
-}
-
 export class RespuestaLoginDto {
   @ApiProperty({
     description: 'JWT para la cabecera Authorization: Bearer <token>',

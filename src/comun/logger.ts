@@ -35,7 +35,10 @@ export function limpiarTexto(texto: string): string {
     .replace(/\b\d{6,}:[A-Za-z0-9_-]{30,}\b/g, '[TOKEN OCULTO]')
     .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, '$1[OCULTO]@')
     .replace(/\bwk_[A-Za-z0-9_-]+/g, 'wk_[OCULTO]')
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[CORREO OCULTO]');
+    .replace(
+      /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+      '[CORREO OCULTO]',
+    );
 }
 
 type OpcionesJson = Parameters<ConsoleLogger['getJsonLogObject']>[1];
@@ -45,12 +48,16 @@ export class LoggerWanakin extends ConsoleLogger {
   protected override getJsonLogObject(message: unknown, options: OpcionesJson) {
     const linea = super.getJsonLogObject(message, options);
     const correlationId = correlationIdActual();
-    return correlationId && linea.correlationId === undefined ? { ...linea, correlationId } : linea;
+    return correlationId && linea.correlationId === undefined
+      ? { ...linea, correlationId }
+      : linea;
   }
 }
 
 /** El logger de la app: JSON en producción (Vercel lo recoge de stdout), texto legible en local. */
-export function crearLogger(opciones: Partial<ConsoleLoggerOptions> = {}): LoggerWanakin {
+export function crearLogger(
+  opciones: Partial<ConsoleLoggerOptions> = {},
+): LoggerWanakin {
   const json = process.env.NODE_ENV === 'production';
   return new LoggerWanakin({
     json,

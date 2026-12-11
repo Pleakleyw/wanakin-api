@@ -1,6 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { createParamDecorator, type ExecutionContext, Logger } from '@nestjs/common';
+import {
+  createParamDecorator,
+  type ExecutionContext,
+  Logger,
+} from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 
 /** Cabecera con la que el proyecto (y la respuesta) identifican una petición de punta a punta. */
@@ -33,7 +37,11 @@ export function conCorrelacion<T>(correlationId: string, fn: () => T): T {
 
 /** El correlationId guardado en la respuesta: no depende del contexto asíncrono. */
 export function correlationIdDe(res: Response): string {
-  return (res.locals.correlationId as string | undefined) ?? correlationIdActual() ?? 'sin-correlacion';
+  return (
+    (res.locals.correlationId as string | undefined) ??
+    correlationIdActual() ??
+    'sin-correlacion'
+  );
 }
 
 /** La ruta sin la query string, que puede traer datos personales. */
@@ -46,9 +54,14 @@ export function rutaSinQuery(req: Request): string {
  * `x-correlation-id` del cliente si es válido o genera uno, lo devuelve en la respuesta y
  * escribe una línea de log al terminar. Nunca registra el cuerpo, las cabeceras ni la query.
  */
-export function middlewareCorrelacion(req: Request, res: Response, next: NextFunction): void {
+export function middlewareCorrelacion(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
   const recibido = req.header(CABECERA_CORRELACION);
-  const correlationId = recibido && FORMATO_VALIDO.test(recibido) ? recibido : randomUUID();
+  const correlationId =
+    recibido && FORMATO_VALIDO.test(recibido) ? recibido : randomUUID();
   res.locals.correlationId = correlationId;
   res.setHeader(CABECERA_CORRELACION, correlationId);
 
@@ -63,7 +76,8 @@ export function middlewareCorrelacion(req: Request, res: Response, next: NextFun
   res.once('finish', () => logger.log('Petición atendida', datos()));
   // 'close' sin 'finish': el cliente cortó la conexión antes de recibir la respuesta.
   res.once('close', () => {
-    if (!res.writableFinished) logger.warn('Petición cortada por el cliente', datos());
+    if (!res.writableFinished)
+      logger.warn('Petición cortada por el cliente', datos());
   });
 
   contexto.run({ correlationId }, next);
@@ -73,7 +87,11 @@ export function middlewareCorrelacion(req: Request, res: Response, next: NextFun
  * Vuelve a entrar al contexto después de leer el cuerpo: el lector del cuerpo avisa
  * desde eventos del socket, que no siempre conservan el contexto asíncrono.
  */
-export function middlewareContexto(_req: Request, res: Response, next: NextFunction): void {
+export function middlewareContexto(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
   contexto.run({ correlationId: correlationIdDe(res) }, next);
 }
 
@@ -81,6 +99,7 @@ export function middlewareContexto(_req: Request, res: Response, next: NextFunct
  * Lleva el correlationId a un controlador: `@IdCorrelacion() correlationId: string`
  * (para guardarlo en la base, como hará el Envío en el paso 8).
  */
-export const IdCorrelacion = createParamDecorator((_dato: unknown, ctx: ExecutionContext) =>
-  correlationIdDe(ctx.switchToHttp().getResponse<Response>()),
+export const IdCorrelacion = createParamDecorator(
+  (_dato: unknown, ctx: ExecutionContext) =>
+    correlationIdDe(ctx.switchToHttp().getResponse<Response>()),
 );

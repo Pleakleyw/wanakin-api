@@ -14,7 +14,6 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
-  ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -37,13 +36,9 @@ import { ErroresComunes } from './errores-comunes.decorator.js';
 import {
   ClaveCreadaDto,
   ClaveDto,
-  CrearClaveDto,
-  CrearProyectoDto,
-  EditarProyectoDto,
   PaginaClavesDto,
   PaginaProyectosDto,
   ProyectoDto,
-  TelegramDto,
 } from './proyectos.dto.js';
 import {
   type CrearClave,
@@ -91,7 +86,6 @@ export class ProyectosController {
 
   @Post()
   @ApiOperation({ summary: 'Crear proyecto' })
-  @ApiBody({ type: CrearProyectoDto })
   @ApiCreatedResponse({ type: ProyectoDto })
   @ApiConflictResponse({
     description: 'El slug ya existe (YA_EXISTE)',
@@ -113,7 +107,6 @@ export class ProyectosController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Editar nombre, remitente, límite, o reactivar' })
-  @ApiBody({ type: EditarProyectoDto })
   @ApiOkResponse({ type: ProyectoDto })
   editar(
     @Param('id', IdPipe) id: string,
@@ -142,7 +135,6 @@ export class ProyectosController {
     summary:
       'Guardar el token del bot de Telegram (cifrado; nunca se devuelve)',
   })
-  @ApiBody({ type: TelegramDto })
   @ApiOkResponse({ type: ProyectoDto })
   guardarTelegram(
     @Param('id', IdPipe) id: string,
@@ -172,7 +164,6 @@ export class ProyectosController {
   @ApiOperation({
     summary: 'Crear API key (la clave completa se muestra una sola vez)',
   })
-  @ApiBody({ type: CrearClaveDto })
   @ApiCreatedResponse({ type: ClaveCreadaDto })
   @ApiUnprocessableEntityResponse({
     description: 'El proyecto ya tiene 20 API keys activas (LIMITE_CLAVES)',

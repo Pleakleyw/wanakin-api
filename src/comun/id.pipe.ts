@@ -7,7 +7,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Injectable()
 export class IdPipe implements PipeTransform<string, string> {
   transform(valor: string): string {
-    if (!UUID.test(valor)) throw new ErrorApi(404, 'NO_ENCONTRADO', 'No existe');
+    if (!UUID.test(valor))
+      throw new ErrorApi(404, 'NO_ENCONTRADO', 'No existe');
     return valor.toLowerCase();
   }
 }

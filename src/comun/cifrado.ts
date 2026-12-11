@@ -9,7 +9,9 @@ const LARGO_TAG = 16;
 export function leerClaveCifrado(texto: string): Buffer {
   // Buffer.from ignora en silencio los caracteres inválidos: se valida el texto antes.
   if (!FORMATO_CLAVE.test(texto)) {
-    throw new Error('CIFRADO_CLAVE debe ser de 32 bytes en base64url (43 caracteres)');
+    throw new Error(
+      'CIFRADO_CLAVE debe ser de 32 bytes en base64url (43 caracteres)',
+    );
   }
   return Buffer.from(texto, 'base64url');
 }

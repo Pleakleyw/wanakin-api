@@ -17,7 +17,6 @@ import type { Request, Response } from 'express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
-  ApiBody,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -28,7 +27,7 @@ import { ErrorApi } from '../comun/error-api.js';
 import { exigirLimite } from '../comun/limites/exigir-limite.js';
 import { Limitador } from '../comun/limites/limitador.js';
 import { RespuestaErrorDto } from '../comun/respuesta-error.dto.js';
-import { LoginDto, RespuestaLoginDto, UsuarioPanelDto } from './auth.dto.js';
+import { RespuestaLoginDto, UsuarioPanelDto } from './auth.dto.js';
 import { type DatosLogin, esquemaLogin } from './auth.schemas.js';
 import { CredencialesService } from './credenciales.service.js';
 import { JwtPanel } from './jwt-panel.provider.js';
@@ -51,7 +50,6 @@ export class AuthController {
   @ApiOperation({
     summary: 'Entrar al panel: devuelve un token JWT que vence en 8 horas',
   })
-  @ApiBody({ type: LoginDto })
   @ApiOkResponse({ type: RespuestaLoginDto })
   @ApiBadRequestResponse({
     description: 'Cuerpo inválido (DATOS_INVALIDOS)',
