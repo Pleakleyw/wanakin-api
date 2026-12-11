@@ -6,7 +6,7 @@ Su primer cliente es **WanaStreet**, una tienda de reventa de streetwear.
 
 **En línea:** https://wanakin-api.vercel.app (documentación Swagger) · [estado de la API](https://wanakin-api.vercel.app/salud)
 
-> **Estado:** en construcción. Pasos 1 a 4 de 11 terminados: base del proyecto, conexión a la base de datos, `GET /salud`, documentación Swagger, formato único de errores, `x-correlation-id` en respuestas y logs, login del panel con JWT, y proyectos con API keys (guardadas como hash) y el token del bot cifrado.
+> **Estado:** en construcción. Pasos 1 a 5 de 11 terminados: base del proyecto, conexión a la base de datos, `GET /salud`, documentación Swagger, formato único de errores, `x-correlation-id` en respuestas y logs, login del panel con JWT, proyectos con API keys (guardadas como hash) y el token del bot cifrado, y la zona `/v1` con API keys, permisos por clave y límites en Redis.
 
 ## Errores y seguimiento
 

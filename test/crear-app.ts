@@ -12,20 +12,32 @@ export const hasherDePrueba = new PasswordHasher({ logN: 10 });
  * La app completa, configurada igual que en main.ts, con la base de datos simulada.
  * `ajustar` permite reemplazar más proveedores (p. ej. el repositorio de usuarios).
  */
-export async function crearApp(opciones: {
-  prisma?: object;
-  controladores?: (new (...args: never[]) => unknown)[];
-  ajustar?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
-} = {}): Promise<NestExpressApplication> {
-  let builder = Test.createTestingModule({ imports: [AppModule], controllers: opciones.controladores ?? [] })
+export async function crearApp(
+  opciones: {
+    prisma?: object;
+    controladores?: (new (...args: never[]) => unknown)[];
+    /** Módulos de prueba extra (p. ej. uno con rutas /v1 que necesitan sus guards). */
+    modulos?: (new (...args: never[]) => unknown)[];
+    ajustar?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
+  } = {},
+): Promise<NestExpressApplication> {
+  let builder = Test.createTestingModule({
+    imports: [AppModule, ...(opciones.modulos ?? [])],
+    controllers: opciones.controladores ?? [],
+  })
     .overrideProvider(PrismaService)
-    .useValue(opciones.prisma ?? { $queryRaw: vi.fn(), onModuleDestroy: vi.fn() })
+    .useValue(
+      opciones.prisma ?? { $queryRaw: vi.fn(), onModuleDestroy: vi.fn() },
+    )
     .overrideProvider(PasswordHasher)
     .useValue(hasherDePrueba);
   if (opciones.ajustar) builder = opciones.ajustar(builder);
 
   const modulo = await builder.compile();
-  const app = modulo.createNestApplication<NestExpressApplication>({ bodyParser: false, logger: false });
+  const app = modulo.createNestApplication<NestExpressApplication>({
+    bodyParser: false,
+    logger: false,
+  });
   configurarApp(app);
   await app.init();
   return app;

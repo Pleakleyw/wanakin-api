@@ -10,13 +10,18 @@ export class LoginDto {
 }
 
 export class RespuestaLoginDto {
-  @ApiProperty({ description: 'JWT para la cabecera Authorization: Bearer <token>' })
+  @ApiProperty({
+    description: 'JWT para la cabecera Authorization: Bearer <token>',
+  })
   accessToken!: string;
 
   @ApiProperty({ example: 'Bearer' })
   tipo!: 'Bearer';
 
-  @ApiProperty({ example: 28800, description: 'Segundos hasta que vence (8 horas)' })
+  @ApiProperty({
+    example: 28800,
+    description: 'Segundos hasta que vence (8 horas)',
+  })
   expiraEn!: number;
 }
 

@@ -20,14 +20,22 @@ export class CredencialesService {
    * Siempre verifica un hash (uno falso si el correo no existe): el tiempo de respuesta
    * no revela qué correos están registrados.
    */
-  async verificar(email: string, password: string): Promise<UsuarioPanel | null> {
-    const encontrado = await this.usuarios.buscarCredenciales(normalizarEmail(email));
+  async verificar(
+    email: string,
+    password: string,
+  ): Promise<UsuarioPanel | null> {
+    const encontrado = await this.usuarios.buscarCredenciales(
+      normalizarEmail(email),
+    );
     const valida = await this.hasher.verify(password, encontrado?.passwordHash);
     if (!valida || !encontrado) return null;
 
     // Si cambian los parámetros de scrypt, el hash se actualiza en el siguiente login.
     if (this.hasher.needsRehash(encontrado.passwordHash)) {
-      await this.usuarios.cambiarHash(encontrado.usuario.id, await this.hasher.hash(password));
+      await this.usuarios.cambiarHash(
+        encontrado.usuario.id,
+        await this.hasher.hash(password),
+      );
     }
     return encontrado.usuario;
   }

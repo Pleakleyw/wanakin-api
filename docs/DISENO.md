@@ -214,6 +214,7 @@ El proyecto sale de la API key; no hace falta mandarlo en la ruta.
 
 | Método | Ruta | Permiso | Qué hace |
 |---|---|---|---|
+| GET | `/v1/yo` | ninguno | Prueba la API key: devuelve el proyecto y los permisos de la clave |
 | GET | `/v1/contactos` | `contactos:leer` | Listar contactos |
 | POST | `/v1/contactos` | `contactos:escribir` | Crear contacto |
 | GET | `/v1/contactos/:alias` | `contactos:leer` | Ver contacto (y si ya está vinculado) |
@@ -312,7 +313,11 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 
 **Límites propios** (guardados en **Upstash Redis**, porque en Vercel cada petición puede correr en una máquina distinta y la memoria no se comparte)
 - Envíos por minuto por proyecto (`limitePorMinuto`); al pasarse, 429.
-- Login: 5 intentos por minuto por IP (llega en el paso 5 con Redis; importa porque cada intento cuesta un hash scrypt de ~128 MiB).
+- Login: 5 intentos por minuto por IP, contados **antes** de revisar la contraseña (cada intento cuesta un hash scrypt de ~128 MiB).
+- Cada API key: 120 peticiones por minuto en toda la zona `/v1`.
+- Ventana fija en Redis: `INCR` + `EXPIRE NX` + `TTL` en un solo viaje; al pasarse, 429 `DEMASIADAS_PETICIONES` con la cabecera `Retry-After`.
+- Si Redis no responde (sin reintentos, 1 s como máximo) se deja pasar la petición y se registra el error: una caída de Upstash no tumba la API. El login, en ese caso, cae a 10 por minuto en la memoria de la instancia.
+- En local y en las pruebas, sin datos de Upstash, los límites se cuentan en memoria; en producción la API no arranca sin ellos.
 - Webhook de Telegram: 5 intentos de código por minuto por chat, para que nadie adivine códigos.
 
 **Plantillas y seguridad del contenido**
@@ -332,7 +337,10 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 - JWT de 8 horas (HS256, `JWT_SECRET` de 32+ bytes, issuer `wanakin`, audience `wanakin-panel`), sin refresh tokens en la fase 1; en cada petición se carga el usuario de la base y se revisa que siga activo, así desactivarlo corta su token al instante. El rol se lee de la base, nunca del token.
 - Login: correo inexistente, contraseña mala y usuario inactivo responden igual (401 `NO_AUTENTICADO` "Correo o contraseña incorrectos").
 - Cambiar la contraseña no invalida los tokens ya emitidos (vencen solos en 8 h); para cortar el acceso de inmediato se desactiva el usuario. Más adelante: `passwordCambiadaEn` comparado con `iat`.
-- Las rutas del panel solo aceptan el JWT del panel; las de `/v1` solo aceptarán API keys (paso 5).
+- Las rutas del panel solo aceptan el JWT del panel; las de `/v1` solo aceptan API keys (`@ZonaV1()`).
+- En `/v1`: clave inexistente, con otro secreto o revocada → 401; clave válida de un proyecto desactivado → 403 `SIN_PERMISO`; clave sin el permiso de la ruta → 403 `SIN_PERMISO` con `detalles.permisoFaltante`.
+- `ultimoUso` de la clave se guarda como mucho una vez por minuto, después de validarla y sin frenar la respuesta (`waitUntil` de Vercel).
+- Los permisos los revisa un guard propio (`PermisosGuard`) y no `@nestjs/authorization`: para 6 permisos fijos basta, y no obliga a marcar todas las rutas del panel.
 - El admin se crea con `npm run admin:crear`, que lee `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD` (12+ caracteres) del `.env`; la contraseña se borra del `.env` después.
 - Nunca se borra un proyecto ni una API key: se desactiva o se revoca, para conservar el historial. Revocar de nuevo una clave ya revocada no cambia su fecha.
 - Máximo 20 API keys activas por proyecto (422 `LIMITE_CLAVES`). Un proyecto desactivado conserva sus claves, pero no funcionan mientras siga desactivado (lo revisa el guard del paso 5).
@@ -431,7 +439,7 @@ Propuesto por Gemini y ajustado por Claude (2026-12-11). Cada paso termina en al
 | 2 ✅ | Formato de errores, `x-correlation-id`, logs en JSON sin secretos ni datos personales | Tests de respuestas 400, 404, 413, 500 y 503 con su `correlationId`; logs enmascarados |
 | 3 ✅ | Usuario ADMIN por *seed*, login con JWT de 8 h, revisión de `activo` en cada petición | Tests: login, 401 con usuario desactivado, `GET /panel/auth/yo` |
 | 4 ✅ | Proyectos y API keys `wk_` (hash), token del bot cifrado | Tests de cifrado; ninguna respuesta muestra secretos |
-| 5 | Guard de API key, permisos por clave, proyecto activo, límites en Redis | Tests de 401, 403 y 429 |
+| 5 ✅ | Guard de API key, permisos por clave, proyecto activo, límites en Redis | Tests de 401, 403 y 429 |
 | 6 | Contactos (paginados), códigos de vinculación, webhook de Telegram (*polling* en local) | Tests de código vencido o reusado, secreto inválido, 5 intentos por minuto |
 | 7 | Plantillas, armado con escape, validación de enlaces `https://` | Tests de `VARIABLE_FALTANTE` y de `javascript:` bloqueado |
 | 8 | `POST /v1/envios`: validación completa, Envío + notificaciones, idempotencia | Test: 2 peticiones iguales a la vez → 1 solo envío; 409 con otro contenido |

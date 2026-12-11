@@ -1,4 +1,8 @@
-import { AuthenticationRegistry, JwtBearerProvider, type JwtClaims } from '@nestjs/authentication';
+import {
+  AuthenticationRegistry,
+  JwtBearerProvider,
+  type JwtClaims,
+} from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
 import type { UsuarioPanel } from './usuario.js';
 import { UsuariosRepositorio } from './usuarios.repositorio.js';
