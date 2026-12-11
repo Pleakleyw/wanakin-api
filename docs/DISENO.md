@@ -351,11 +351,18 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 | 409 | `YA_EXISTE`, `IDEMPOTENCIA_CONFLICTO` | Alias, clave o email repetido; misma clave de idempotencia con otro contenido |
 | 422 | `VARIABLE_FALTANTE`, `CONTACTO_SIN_TELEGRAM`, `CONTACTO_SIN_CORREO`, `PROYECTO_SIN_BOT`, `PLANTILLA_SIN_CANAL`, `ENLACE_INVALIDO`, `LIMITE_REINTENTOS` | Datos correctos pero no se puede enviar |
 | 429 | `DEMASIADAS_PETICIONES` | Se pasó un límite |
+| 413 | `CUERPO_DEMASIADO_GRANDE` | El cuerpo JSON pasa de 256 KB |
+| 500 | `ERROR_INTERNO` | Error inesperado: la respuesta es genérica y el detalle solo va al log, con el `correlationId` |
+| 503 | `SERVICIO_NO_DISPONIBLE` | La base de datos u otra dependencia no responde (ej. `GET /salud`) |
+
+- Toda respuesta de error usa este formato, también las rutas que no existen (`No existe la ruta GET /x`), el JSON mal formado y los 401/403/429 de los guards.
+- En el código se lanza `ErrorApi(estado, codigo, mensaje, detalles?)`; las excepciones propias de Nest se traducen por su estado HTTP.
+- Los errores de validación (400) traen `detalles.problemas`: una lista de `"campo: motivo"`.
 
 ## 9. Seguimiento y calidad
 
-- **`x-correlation-id`:** la tienda lo manda, la API lo guarda en cada notificación, lo pone en sus logs y lo devuelve. Con un solo id se sigue un aviso desde la compra hasta Telegram.
-- **Logs en JSON** (nunca con datos personales completos ni secretos).
+- **`x-correlation-id`:** la tienda lo manda, la API lo guarda en cada notificación, lo pone en sus logs y lo devuelve. Con un solo id se sigue un aviso desde la compra hasta Telegram. Se acepta si tiene de 1 a 128 caracteres `A-Z a-z 0-9 . _ -`; si falta o no cumple, la API genera un UUID. Siempre vuelve en la cabecera de la respuesta y en el cuerpo de los errores.
+- **Logs en JSON** (nunca con datos personales completos ni secretos): una línea por petición con `correlationId`, método, ruta **sin query string**, estado y milisegundos; cada línea escrita durante una petición lleva su `correlationId` sola (AsyncLocalStorage). Se enmascaran a cualquier profundidad los campos `password`, `passwordHash`, `authorization`, `cookie`, `x-api-key`, `apiKey`, `token`, `telegramBotToken`, `secreto`, `telegramWebhookSecretoHash`, `email` y `telegramChatId`; un secreto nunca se escribe dentro del texto del mensaje.
 - **Tests en GitHub Actions:** reglas unitarias, rutas principales, y tests específicos de idempotencia (dos peticiones iguales a la vez → un solo envío), de reclamo de reintentos (dos procesos a la vez → un solo envío) y de webhooks con proveedores simulados.
 - **Migraciones** de base de datos aplicadas automáticamente al desplegar.
 
@@ -412,8 +419,8 @@ Propuesto por Gemini y ajustado por Claude (2026-12-11). Cada paso termina en al
 
 | Paso | Qué se construye | Cómo se prueba |
 |---|---|---|
-| 1 | Base NestJS, `docker-compose` (PostgreSQL + Mailpit para ver correos en local), Prisma con Neon, Swagger, **y primer despliegue en Vercel** | `GET /salud` responde con la base conectada, en local y en la URL de Vercel |
-| 2 | Formato de errores, `x-correlation-id`, logs en JSON sin secretos ni datos personales | Tests de respuestas 400 y 404 con su `correlationId` |
+| 1 ✅ | Base NestJS, `docker-compose` (PostgreSQL + Mailpit para ver correos en local), Prisma con Neon, Swagger, **y primer despliegue en Vercel** | `GET /salud` responde con la base conectada, en local y en la URL de Vercel |
+| 2 ✅ | Formato de errores, `x-correlation-id`, logs en JSON sin secretos ni datos personales | Tests de respuestas 400, 404, 413, 500 y 503 con su `correlationId`; logs enmascarados |
 | 3 | Usuario ADMIN por *seed*, login con JWT de 8 h, revisión de `activo` en cada petición | Tests: login, 401 con usuario desactivado, `GET /panel/auth/yo` |
 | 4 | Proyectos y API keys `wk_` (hash), token del bot cifrado | Tests de cifrado; ninguna respuesta muestra secretos |
 | 5 | Guard de API key, permisos por clave, proyecto activo, límites en Redis | Tests de 401, 403 y 429 |

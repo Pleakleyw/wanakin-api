@@ -6,7 +6,20 @@ Su primer cliente es **WanaStreet**, una tienda de reventa de streetwear.
 
 **En línea:** https://wanakin-api.vercel.app (documentación Swagger) · [estado de la API](https://wanakin-api.vercel.app/salud)
 
-> **Estado:** en construcción. Paso 1 de 11 terminado: base del proyecto, conexión a la base de datos, `GET /salud` y documentación Swagger.
+> **Estado:** en construcción. Pasos 1 y 2 de 11 terminados: base del proyecto, conexión a la base de datos, `GET /salud`, documentación Swagger, formato único de errores y `x-correlation-id` en respuestas y logs.
+
+## Errores y seguimiento
+
+Todas las respuestas de error tienen la misma forma:
+
+```json
+{ "error": {
+    "codigo": "NO_ENCONTRADO",
+    "mensaje": "No existe la ruta GET /x",
+    "correlationId": "orden-1042" } }
+```
+
+Manda la cabecera `x-correlation-id` (o deja que la API genere una) y la recibirás de vuelta en la respuesta. Con ese mismo id se encuentra la petición en los logs. La lista de códigos está en [docs/DISENO.md](docs/DISENO.md#8-formato-de-errores).
 
 ## Tecnología
 

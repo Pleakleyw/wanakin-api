@@ -1,5 +1,8 @@
-import { Controller, Get, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Logger } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { ErrorApi } from '../comun/error-api.js';
+import { limpiarTexto } from '../comun/logger.js';
+import { RespuestaErrorDto } from '../comun/respuesta-error.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface RespuestaSalud {
@@ -21,7 +24,10 @@ export class SaludController {
     description: 'La API y la base de datos responden',
     schema: { example: { estado: 'ok', baseDeDatos: 'ok', latenciaMs: 12 } },
   })
-  @ApiServiceUnavailableResponse({ description: 'La base de datos no responde' })
+  @ApiServiceUnavailableResponse({
+    description: 'La base de datos no responde (código SERVICIO_NO_DISPONIBLE)',
+    type: RespuestaErrorDto,
+  })
   async revisar(): Promise<RespuestaSalud> {
     const inicio = Date.now();
     try {
@@ -29,9 +35,9 @@ export class SaludController {
       await this.prisma.$queryRaw`SELECT 1`;
     } catch (error) {
       this.logger.error('La base de datos no responde', {
-        motivo: error instanceof Error ? error.message : String(error),
+        motivo: limpiarTexto(error instanceof Error ? error.message : String(error)),
       });
-      throw new ServiceUnavailableException({ estado: 'error', baseDeDatos: 'sin conexión' });
+      throw new ErrorApi(503, 'SERVICIO_NO_DISPONIBLE', 'La base de datos no responde');
     }
     return { estado: 'ok', baseDeDatos: 'ok', latenciaMs: Date.now() - inicio };
   }
