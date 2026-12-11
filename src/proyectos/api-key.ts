@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { sha256 } from '../comun/hash.js';
 
 /**
  * Una API key nueva, con el formato del ApiKeyProvider de @nestjs/authentication:
@@ -17,5 +18,5 @@ export function generarApiKey(): {
 }
 
 export function hashApiKey(apiKey: string): string {
-  return createHash('sha256').update(apiKey).digest('base64url');
+  return sha256(apiKey);
 }

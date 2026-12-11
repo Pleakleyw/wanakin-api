@@ -6,7 +6,10 @@ import { z } from 'zod';
 import { correlationIdActual } from '../src/comun/correlacion.js';
 import { crearApp } from './crear-app.js';
 
-const esquemaEco = z.object({ nombre: z.string().min(1), cantidad: z.number().int().positive() });
+const esquemaEco = z.object({
+  nombre: z.string().min(1),
+  cantidad: z.number().int().positive(),
+});
 
 /** Rutas que existen solo en estas pruebas, para provocar cada tipo de error. */
 @Public()
@@ -60,7 +63,9 @@ describe('Wanakin (e2e)', () => {
         codigo: 'SERVICIO_NO_DISPONIBLE',
         mensaje: 'La base de datos no responde',
       });
-      expect(respuesta.body.error.correlationId).toBe(respuesta.headers['x-correlation-id']);
+      expect(respuesta.body.error.correlationId).toBe(
+        respuesta.headers['x-correlation-id'],
+      );
     });
 
     it('GET /docs-json publica /salud y el esquema de error', async () => {
@@ -68,7 +73,9 @@ describe('Wanakin (e2e)', () => {
 
       expect(respuesta.body.info.title).toBe('Wanakin API');
       expect(respuesta.body.paths).toHaveProperty('/salud');
-      expect(respuesta.body.components.schemas).toHaveProperty('RespuestaErrorDto');
+      expect(respuesta.body.components.schemas).toHaveProperty(
+        'RespuestaErrorDto',
+      );
     });
 
     it('GET / lleva a la documentación', async () => {
@@ -92,7 +99,10 @@ describe('Wanakin (e2e)', () => {
     });
 
     it('usa el que manda el cliente si es válido', async () => {
-      const respuesta = await http().get('/no-existe').set('x-correlation-id', 'orden-1042.pago_1').expect(404);
+      const respuesta = await http()
+        .get('/no-existe')
+        .set('x-correlation-id', 'orden-1042.pago_1')
+        .expect(404);
 
       expect(respuesta.headers['x-correlation-id']).toBe('orden-1042.pago_1');
       expect(respuesta.body.error.correlationId).toBe('orden-1042.pago_1');
@@ -120,7 +130,9 @@ describe('Wanakin (e2e)', () => {
 
   describe('formato de errores', () => {
     it('404 en una ruta que no existe, sin la query string', async () => {
-      const respuesta = await http().get('/no-existe?email=ana@correo.com').expect(404);
+      const respuesta = await http()
+        .get('/no-existe?email=ana@correo.com')
+        .expect(404);
 
       expect(respuesta.body).toEqual({
         error: {
@@ -132,7 +144,10 @@ describe('Wanakin (e2e)', () => {
     });
 
     it('400 con la lista de problemas cuando el cuerpo no cumple el esquema', async () => {
-      const respuesta = await http().post('/prueba/eco').send({ nombre: '', cantidad: -1 }).expect(400);
+      const respuesta = await http()
+        .post('/prueba/eco')
+        .send({ nombre: '', cantidad: -1 })
+        .expect(400);
 
       expect(respuesta.body.error.codigo).toBe('DATOS_INVALIDOS');
       expect(respuesta.body.error.detalles.problemas).toHaveLength(2);
@@ -151,7 +166,9 @@ describe('Wanakin (e2e)', () => {
         codigo: 'DATOS_INVALIDOS',
         mensaje: 'El cuerpo no es un JSON válido',
       });
-      expect(respuesta.body.error.correlationId).toBe(respuesta.headers['x-correlation-id']);
+      expect(respuesta.body.error.correlationId).toBe(
+        respuesta.headers['x-correlation-id'],
+      );
     });
 
     it('413 cuando el cuerpo pasa el límite', async () => {
@@ -169,7 +186,9 @@ describe('Wanakin (e2e)', () => {
 
       expect(respuesta.body.error.codigo).toBe('ERROR_INTERNO');
       expect(JSON.stringify(respuesta.body)).not.toContain('password');
-      expect(respuesta.body.error.correlationId).toBe(respuesta.headers['x-correlation-id']);
+      expect(respuesta.body.error.correlationId).toBe(
+        respuesta.headers['x-correlation-id'],
+      );
     });
   });
 });

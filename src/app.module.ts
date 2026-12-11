@@ -9,6 +9,8 @@ import { ProyectosModule } from './proyectos/proyectos.module.js';
 import { RaizController } from './raiz.controller.js';
 import { SaludModule } from './salud/salud.module.js';
 import { V1Module } from './v1/v1.module.js';
+import { ContactosModule } from './contactos/contactos.module.js';
+import { TelegramModule } from './telegram/telegram.module.js';
 
 /** Una variable opcional: vacía (`NOMBRE=` en el .env) cuenta como que no está. */
 const opcional = <T extends z.ZodType>(esquema: T) =>
@@ -53,6 +55,12 @@ export const esquemaEntorno = z
     UPSTASH_REDIS_REST_TOKEN: opcional(z.string()),
     KV_REST_API_URL: opcional(z.url()),
     KV_REST_API_TOKEN: opcional(z.string()),
+    // Dirección pública de la API, para registrar el webhook de Telegram (https, sin barra final).
+    // Si falta: la de producción que pone Vercel, o la dirección https por la que llegó la petición.
+    URL_PUBLICA: opcional(
+      z.url().regex(/^https:\/\//, 'URL_PUBLICA debe empezar con https://'),
+    ),
+    VERCEL_PROJECT_PRODUCTION_URL: opcional(z.string()),
   })
   .refine(
     (entorno) =>
@@ -86,6 +94,8 @@ export const esquemaEntorno = z
     AuthModule,
     ProyectosModule,
     V1Module,
+    ContactosModule,
+    TelegramModule,
   ],
   controllers: [RaizController],
 })

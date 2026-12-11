@@ -24,7 +24,8 @@
     "db:deploy": "prisma migrate deploy",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "start:local": "node --env-file=.env dist/main.js",
-    "admin:crear": "node --env-file=.env dist/scripts/crear-admin.js"
+    "admin:crear": "node --env-file=.env dist/scripts/crear-admin.js",
+    "telegram:polling": "node --env-file=.env dist/scripts/telegram-polling.js"
   },
   "dependencies": {
     "@nestjs/authentication": "^1.0.0",

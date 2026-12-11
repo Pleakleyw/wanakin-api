@@ -67,6 +67,7 @@ export const esquemaEditarProyecto = z
   .meta({ example: { nombre: 'WanaStreet' } });
 export type EditarProyecto = z.infer<typeof esquemaEditarProyecto>;
 
+// El usuario del bot no se pide: se lee de Telegram (getMe), así no puede quedar mal escrito.
 export const esquemaTelegram = z
   .strictObject({
     token: z
@@ -80,26 +81,9 @@ export const esquemaTelegram = z
         description:
           'Token que da BotFather. Se guarda cifrado y nunca se devuelve.',
       }),
-    botUsuario: z
-      .string()
-      .trim()
-      .transform((valor) => valor.replace(/^@/, ''))
-      .pipe(
-        z
-          .string()
-          .regex(
-            /^[A-Za-z][A-Za-z0-9_]{1,28}[Bb][Oo][Tt]$/,
-            'debe ser el usuario del bot (termina en "bot")',
-          ),
-      ),
   })
   // El token del ejemplo no pasa la validación a propósito: hay que pegar el real.
-  .meta({
-    example: {
-      token: '123456789:PEGA_AQUI_EL_TOKEN',
-      botUsuario: 'WanaStreetAvisosBot',
-    },
-  });
+  .meta({ example: { token: '123456789:PEGA_AQUI_EL_TOKEN' } });
 export type DatosTelegram = z.infer<typeof esquemaTelegram>;
 
 export const esquemaCrearClave = z

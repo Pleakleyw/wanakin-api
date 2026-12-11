@@ -86,7 +86,7 @@ Un **Envío** es una petición del proyecto ("avisa de la orden 1042 a admin y t
 | nombre | texto | ej. "WanaStreet" |
 | slug | texto | único, ej. `wanastreet` |
 | telegramBotToken | texto | **cifrado** (AES-256-GCM con `CIFRADO_CLAVE`, atado al id del proyecto); cada proyecto usa su propio bot |
-| telegramBotUsuario | texto | ej. `TiendaX_bot`, para armar el enlace de vinculación (lo escribe el admin; en el paso 6 se confirma con `getMe`) |
+| telegramBotUsuario | texto | ej. `TiendaX_bot`, para armar el enlace de vinculación (no lo escribe el admin: se lee de Telegram con `getMe`) |
 | telegramWebhookSecretoHash | texto | hash del secreto que Telegram manda en cada aviso |
 | correoRemitente | texto | dirección "from", **dentro del dominio verificado** en Resend (ej. `avisos@wanastreet.pe`) |
 | correoNombreRemitente | texto | ej. "WanaStreet" |
@@ -126,7 +126,7 @@ Un **Envío** es una petición del proyecto ("avisa de la orden 1042 a admin y t
 |---|---|---|
 | id | uuid | |
 | contactoId | → Contacto | |
-| codigo | texto | 8 caracteres generados con un generador **criptográfico**, único |
+| codigo | texto | **SHA-256** del código (8 caracteres de un generador **criptográfico**); el código en claro solo sale en la respuesta, único |
 | expiraEn | fecha | 15 minutos después de creado |
 | usadoEn | fecha | un solo uso |
 
@@ -201,7 +201,7 @@ Todos los listados se **paginan por cursor** (`?limite=50&cursor=...`), nunca de
 | GET | `/panel/proyectos/:id` | Ver proyecto |
 | PATCH | `/panel/proyectos/:id` | Editar nombre, remitente o límite |
 | DELETE | `/panel/proyectos/:id` | Desactivar (no borra) |
-| PUT | `/panel/proyectos/:id/telegram` | Guardar el token del bot y registrar el webhook en Telegram |
+| PUT | `/panel/proyectos/:id/telegram` | Conectar el bot: solo se pega el token; se confirma con `getMe`, se registra el webhook y se guarda cifrado |
 | GET | `/panel/proyectos/:id/claves` | Listar API keys (solo el prefijo) |
 | POST | `/panel/proyectos/:id/claves` | Crear API key (se muestra completa una sola vez) |
 | DELETE | `/panel/proyectos/:id/claves/:claveId` | Revocar API key |
@@ -328,8 +328,15 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 
 **Contactos y vinculación**
 - Enviar por Telegram a quien no lo tiene vinculado → `CONTACTO_SIN_TELEGRAM`; por correo sin email → `CONTACTO_SIN_CORREO`.
-- Código de vinculación: 8 caracteres criptográficos, vence en 15 minutos, un solo uso.
-- Cuando la persona escribe `/start <codigo>` al bot, la API guarda su `chat_id` y le responde "Listo, ya recibirás avisos de <proyecto>".
+- Código de vinculación: 8 caracteres criptográficos sin letras que se confundan (sin I, O, 0, 1), vence en 15 minutos, un solo uso. En la base se guarda su SHA-256. Pedir otro código anula el anterior.
+- Cuando la persona escribe `/start <codigo>` al bot, la API guarda su `chat_id` y le responde "Listo, ya recibirás avisos de <proyecto>". El bot contesta en la misma respuesta del webhook (sin otra llamada a Telegram), en texto plano.
+- El canje es una transacción: si el código ya se usó, venció, es de otro proyecto o el contacto se borró, no vincula. Si ese Telegram ya es de otro contacto del proyecto, se rechaza y el código sigue sirviendo.
+- La API nunca devuelve el `chat_id`: solo `telegram.vinculado` y `vinculadoEn`.
+- El alias no se puede cambiar (es el destino de los envíos). El email se guarda en minúsculas.
+- Borrar un contacto borra también su email, su chat de Telegram y sus códigos pendientes; el historial de avisos se conserva.
+- Webhook: solo lo acepta con la cabecera `X-Telegram-Bot-Api-Secret-Token` correcta (se compara su hash en tiempo constante, también cuando el proyecto no existe); si no, 401. Todo lo demás responde 200 para que Telegram no reintente. Ignora lo que no sea `/start` en un chat privado.
+- Dirección del webhook: `URL_PUBLICA`, o la de producción que pone Vercel, o la dirección https de la petición. En local (http) no se registra: se usa `npm run telegram:polling -- <id del proyecto>` con un bot de pruebas.
+- Al cambiar de bot, el webhook del bot anterior queda apuntando a Wanakin y recibe 401 (Telegram deja de reintentar cada mensaje a las 24 h). Para apagarlo del todo, el dueño del bot viejo lo borra en BotFather.
 
 **Seguridad general**
 - Contraseñas con scrypt (`PasswordHasher` de Nest, que compara en tiempo constante y verifica un hash falso si el correo no existe); API keys y secreto del webhook guardados como hash; token del bot cifrado.
@@ -440,7 +447,7 @@ Propuesto por Gemini y ajustado por Claude (2026-12-11). Cada paso termina en al
 | 3 ✅ | Usuario ADMIN por *seed*, login con JWT de 8 h, revisión de `activo` en cada petición | Tests: login, 401 con usuario desactivado, `GET /panel/auth/yo` |
 | 4 ✅ | Proyectos y API keys `wk_` (hash), token del bot cifrado | Tests de cifrado; ninguna respuesta muestra secretos |
 | 5 ✅ | Guard de API key, permisos por clave, proyecto activo, límites en Redis | Tests de 401, 403 y 429 |
-| 6 | Contactos (paginados), códigos de vinculación, webhook de Telegram (*polling* en local) | Tests de código vencido o reusado, secreto inválido, 5 intentos por minuto |
+| 6 ✅ | Contactos (paginados), códigos de vinculación, webhook de Telegram (*polling* en local) | Tests de código vencido o reusado, secreto inválido, 5 intentos por minuto |
 | 7 | Plantillas, armado con escape, validación de enlaces `https://` | Tests de `VARIABLE_FALTANTE` y de `javascript:` bloqueado |
 | 8 | `POST /v1/envios`: validación completa, Envío + notificaciones, idempotencia | Test: 2 peticiones iguales a la vez → 1 solo envío; 409 con otro contenido |
 | 9 | Envío real por Telegram y Resend, errores temporales vs definitivos | Tests con proveedores simulados + prueba real a tu Telegram y tu correo |

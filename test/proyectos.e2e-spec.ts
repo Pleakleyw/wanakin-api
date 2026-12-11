@@ -4,8 +4,10 @@ import { descifrar, leerClaveCifrado } from '../src/comun/cifrado.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { hashApiKey } from '../src/proyectos/api-key.js';
 import { MAX_CLAVES_ACTIVAS } from '../src/proyectos/proyectos.schemas.js';
+import { sha256 } from '../src/comun/hash.js';
 import { crearApp, hasherDePrueba } from './crear-app.js';
 import { crearBaseEnMemoria } from './soporte/base-en-memoria.js';
+import { TelegramFalso } from './soporte/telegram-falso.js';
 
 const TOKEN_BOT = '7012345678:AAH_token-de-bot-de-prueba_0123456789abc';
 const PASSWORD = 'contraseña-del-admin-de-prueba';
@@ -15,6 +17,7 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
   let prisma: PrismaClient;
   let cerrarBase: () => Promise<void>;
   let jwt: string;
+  let telegram: TelegramFalso;
   /** Todos los cuerpos de respuesta, para revisar al final que ninguno filtra secretos. */
   const respuestas: { creaClave: boolean; texto: string }[] = [];
 
@@ -27,7 +30,8 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
         passwordHash: await hasherDePrueba.hash(PASSWORD),
       },
     });
-    app = await crearApp({ prisma });
+    telegram = new TelegramFalso();
+    app = await crearApp({ prisma, telegram });
     const login = await request(app.getHttpServer())
       .post('/panel/auth/login')
       .send({ email: 'admin@wanastreet.pe', password: PASSWORD })
@@ -42,6 +46,7 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
 
   beforeEach(async () => {
     await prisma.$executeRawUnsafe('TRUNCATE proyectos CASCADE');
+    telegram.modo = 'normal';
   });
 
   /** Petición autenticada que guarda el cuerpo de la respuesta. */
@@ -79,7 +84,7 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
         limitePorMinuto: 30,
         activo: true,
         correoRemitente: 'avisos@wanastreet.pe',
-        telegram: { configurado: false, botUsuario: null },
+        telegram: { configurado: false, botUsuario: null, webhook: false },
       });
       const id = creado.body.id;
 
@@ -209,20 +214,32 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
   });
 
   describe('token del bot', () => {
-    it('se guarda cifrado (atado al proyecto) y la respuesta solo dice si está configurado', async () => {
+    it('se confirma con Telegram, registra el webhook y se guarda cifrado (atado al proyecto)', async () => {
       const { id } = await crearProyecto();
       const respuesta = await panel('put', `/panel/proyectos/${id}/telegram`, {
         token: TOKEN_BOT,
-        botUsuario: '@WanaStreetAvisosBot',
       });
 
       expect(respuesta.status).toBe(200);
+      // El usuario del bot lo dice Telegram (getMe), no el admin.
       expect(respuesta.body.telegram).toEqual({
         configurado: true,
         botUsuario: 'WanaStreetAvisosBot',
+        webhook: true,
       });
 
+      // El webhook apunta a este proyecto, y en la base solo queda el hash de su secreto.
+      const webhook = telegram.webhooks.at(-1);
+      expect(webhook).toMatchObject({
+        token: TOKEN_BOT,
+        url: `https://wanakin.test/telegram/webhook/${id}`,
+      });
+      expect(webhook?.secreto).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
       const fila = await prisma.proyecto.findUniqueOrThrow({ where: { id } });
+      expect(fila.telegramWebhookSecretoHash).toBe(
+        sha256(webhook?.secreto ?? ''),
+      );
       expect(fila.telegramBotToken).toMatch(/^v1\./);
       expect(fila.telegramBotToken).not.toContain(TOKEN_BOT);
       const clave = leerClaveCifrado(process.env.CIFRADO_CLAVE as string);
@@ -235,24 +252,34 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
       ).toBe(TOKEN_BOT);
     });
 
-    it('rechaza un token o un usuario de bot con forma inválida', async () => {
+    it('rechaza un token con forma inválida o que Telegram no reconoce, sin guardar nada', async () => {
       const { id } = await crearProyecto();
-      expect(
-        (
-          await panel('put', `/panel/proyectos/${id}/telegram`, {
-            token: 'abc',
-            botUsuario: 'MiBot',
-          })
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await panel('put', `/panel/proyectos/${id}/telegram`, {
-            token: TOKEN_BOT,
-            botUsuario: 'MiTienda',
-          })
-        ).status,
-      ).toBe(400);
+      const ruta = `/panel/proyectos/${id}/telegram`;
+      expect((await panel('put', ruta, { token: 'abc' })).status).toBe(400);
+
+      telegram.modo = 'rechaza';
+      const rechazado = await panel('put', ruta, { token: TOKEN_BOT });
+      expect(rechazado.status).toBe(400);
+      expect(rechazado.body.error.mensaje).toContain(
+        'Telegram rechazó el token',
+      );
+
+      telegram.modo = 'caido';
+      expect((await panel('put', ruta, { token: TOKEN_BOT })).status).toBe(503);
+
+      const fila = await prisma.proyecto.findUniqueOrThrow({ where: { id } });
+      expect(fila.telegramBotToken).toBeNull();
+    });
+
+    it('404 si el proyecto no existe, antes de llamar a Telegram', async () => {
+      const antes = telegram.webhooks.length;
+      const respuesta = await panel(
+        'put',
+        '/panel/proyectos/7b1e3c1a-2f5d-4c8e-9a6b-0d4e5f6a7b8c/telegram',
+        { token: TOKEN_BOT },
+      );
+      expect(respuesta.status).toBe(404);
+      expect(telegram.webhooks.length).toBe(antes);
     });
   });
 
@@ -381,7 +408,6 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
     const { id } = await crearProyecto('revision-secretos');
     await panel('put', `/panel/proyectos/${id}/telegram`, {
       token: TOKEN_BOT,
-      botUsuario: 'RevisionBot',
     });
     await panel('post', `/panel/proyectos/${id}/claves`, {
       nombre: 'x',
@@ -397,6 +423,8 @@ describe('Panel: proyectos y API keys (e2e, PostgreSQL en memoria)', () => {
     const secretos = [
       TOKEN_BOT,
       proyecto.telegramBotToken as string,
+      proyecto.telegramWebhookSecretoHash as string,
+      ...telegram.webhooks.map((w) => w.secreto),
       ...filasClaves.map((c) => c.hash),
     ];
     for (const { texto, creaClave } of respuestas) {

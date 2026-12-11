@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ErrorApi } from '../comun/error-api.js';
+import { esUnicoRepetido } from '../comun/prisma-errores.js';
 import { argumentosPagina, type Paginacion } from '../comun/paginacion.js';
 import type { ApiKey, Prisma, Proyecto } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -79,12 +80,4 @@ export class ProyectosRepositorio {
     });
     return count > 0;
   }
-}
-
-function esUnicoRepetido(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { code?: unknown }).code === 'P2002'
-  );
 }

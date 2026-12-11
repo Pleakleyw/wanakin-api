@@ -1,6 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CifradoService, contextoTokenBot } from '../comun/cifrado.service.js';
 import { ErrorApi } from '../comun/error-api.js';
+import { sha256 } from '../comun/hash.js';
+import { ErrorTelegram, TelegramApi } from '../telegram/telegram-api.js';
 import {
   armarPagina,
   type Pagina,
@@ -27,6 +31,8 @@ export class ProyectosService {
   constructor(
     private readonly repositorio: ProyectosRepositorio,
     private readonly cifrado: CifradoService,
+    private readonly telegram: TelegramApi,
+    private readonly config: ConfigService,
   ) {}
 
   async listar(pagina: Paginacion): Promise<Pagina<ProyectoDto>> {
@@ -73,24 +79,69 @@ export class ProyectosService {
     this.auditoria.log('Proyecto desactivado', { usuarioId, proyectoId: id });
   }
 
+  /**
+   * Confirma el token con Telegram, registra el webhook (si hay URL pública) y guarda el token
+   * cifrado. En ese orden: si algo falla antes de guardar, la base queda como estaba; si falla
+   * solo el guardado, el webhook rechaza todo (secreto desconocido) hasta que el admin reintente.
+   */
   async guardarTelegram(
     id: string,
-    { token, botUsuario }: DatosTelegram,
+    { token }: DatosTelegram,
     usuarioId: string,
+    direccionPeticion: string,
   ): Promise<ProyectoDto> {
+    await this.existente(id);
+    const { username: botUsuario } = await conTelegram(
+      () => this.telegram.getMe(token),
+      'Telegram rechazó el token: cópialo completo de BotFather',
+    );
+
+    let secretoHash: string | null = null;
+    const base = this.urlPublica(direccionPeticion);
+    if (base) {
+      const secreto = randomBytes(32).toString('base64url');
+      await conTelegram(
+        () =>
+          this.telegram.setWebhook(token, {
+            url: `${base}/telegram/webhook/${id}`,
+            secreto,
+          }),
+        `Telegram no aceptó la dirección del webhook (${base})`,
+      );
+      secretoHash = sha256(secreto);
+    }
+
     const proyecto = await this.repositorio.actualizar(id, {
       telegramBotToken: this.cifrado.cifrar(token, contextoTokenBot(id)),
       telegramBotUsuario: botUsuario,
-      // Bot nuevo: el webhook se vuelve a registrar (paso 6).
-      telegramWebhookSecretoHash: null,
+      telegramWebhookSecretoHash: secretoHash,
     });
     if (!proyecto) throw noExisteProyecto();
-    this.auditoria.log('Token de Telegram cambiado', {
+    this.auditoria.log('Bot de Telegram configurado', {
       usuarioId,
       proyectoId: id,
       botUsuario,
+      webhook: secretoHash !== null,
     });
     return aProyectoDto(proyecto);
+  }
+
+  /**
+   * https://... sin barra final. Primero URL_PUBLICA, luego la de producción que pone Vercel, y si no,
+   * la dirección por la que llegó la petición. En local (http) da null: no hay webhook, se usa el polling.
+   */
+  private urlPublica(direccionPeticion: string): string | null {
+    const produccion = this.config.get<string>('VERCEL_PROJECT_PRODUCTION_URL');
+    const candidata =
+      this.config.get<string>('URL_PUBLICA') ??
+      (produccion ? `https://${produccion}` : direccionPeticion);
+    try {
+      const url = new URL(candidata);
+      if (url.protocol !== 'https:' || !url.hostname) return null;
+      return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+    } catch {
+      return null;
+    }
   }
 
   async listarClaves(
@@ -189,6 +240,7 @@ function aProyectoDto(proyecto: Proyecto): ProyectoDto {
     telegram: {
       configurado: proyecto.telegramBotToken !== null,
       botUsuario: proyecto.telegramBotUsuario,
+      webhook: proyecto.telegramWebhookSecretoHash !== null,
     },
     creadoEn: proyecto.creadoEn,
   };
@@ -206,4 +258,25 @@ function aClaveDto(clave: ApiKey): ClaveDto {
     revocadaEn: clave.revocadaEn,
     creadoEn: clave.creadoEn,
   };
+}
+
+/** Traduce los errores de Telegram: rechazado → 400 con `siRechaza`; sin respuesta → 503. */
+async function conTelegram<T>(
+  llamada: () => Promise<T>,
+  siRechaza: string,
+): Promise<T> {
+  try {
+    return await llamada();
+  } catch (error) {
+    if (!(error instanceof ErrorTelegram)) throw error;
+    if (error.rechazado)
+      throw new ErrorApi(400, 'DATOS_INVALIDOS', siRechaza, {
+        motivo: error.message,
+      });
+    throw new ErrorApi(
+      503,
+      'SERVICIO_NO_DISPONIBLE',
+      'Telegram no responde; inténtalo en unos minutos',
+    );
+  }
 }

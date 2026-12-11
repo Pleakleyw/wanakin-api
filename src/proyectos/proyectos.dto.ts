@@ -10,6 +10,11 @@ export class TelegramEstadoDto {
   configurado!: boolean;
   @ApiProperty({ example: 'WanaStreetAvisosBot', nullable: true, type: String })
   botUsuario!: string | null;
+  @ApiProperty({
+    description:
+      'Si Telegram ya sabe a qué URL mandar los mensajes del bot (en local es false: se usa el polling)',
+  })
+  webhook!: boolean;
 }
 
 export class ProyectoDto {

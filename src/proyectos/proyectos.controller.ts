@@ -11,6 +11,7 @@ import {
   Post,
   Put,
   Query,
+  Req,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -19,10 +20,12 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiQuery,
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { JwtPanel } from '../auth/jwt-panel.provider.js';
 import type { UsuarioPanel } from '../auth/usuario.js';
 import { IdPipe } from '../comun/id.pipe.js';
@@ -132,16 +135,27 @@ export class ProyectosController {
 
   @Put(':id/telegram')
   @ApiOperation({
-    summary:
-      'Guardar el token del bot de Telegram (cifrado; nunca se devuelve)',
+    summary: 'Conectar el bot de Telegram del proyecto',
+    description:
+      'Pega el token que te dio BotFather. Wanakin lo confirma con Telegram, lee el usuario del bot, registra el webhook y guarda el token cifrado (nunca se devuelve).',
   })
   @ApiOkResponse({ type: ProyectoDto })
+  @ApiServiceUnavailableResponse({
+    description: 'Telegram no responde (SERVICIO_NO_DISPONIBLE)',
+    type: RespuestaErrorDto,
+  })
   guardarTelegram(
     @Param('id', IdPipe) id: string,
     @Body({ schema: esquemaTelegram }) datos: DatosTelegram,
     @CurrentUser() usuario: UsuarioPanel,
+    @Req() peticion: Request,
   ): Promise<ProyectoDto> {
-    return this.proyectos.guardarTelegram(id, datos, usuario.id);
+    return this.proyectos.guardarTelegram(
+      id,
+      datos,
+      usuario.id,
+      `${peticion.protocol}://${peticion.get('host') ?? ''}`,
+    );
   }
 
   @Get(':id/claves')
