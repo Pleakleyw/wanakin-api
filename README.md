@@ -4,6 +4,8 @@ API de notificaciones para varios proyectos: cada proyecto se conecta con su **A
 
 Su primer cliente es **WanaStreet**, una tienda de reventa de streetwear.
 
+**En línea:** https://wanakin-api.vercel.app (documentación Swagger) · [estado de la API](https://wanakin-api.vercel.app/salud)
+
 > **Estado:** en construcción. Paso 1 de 11 terminado: base del proyecto, conexión a la base de datos, `GET /salud` y documentación Swagger.
 
 ## Tecnología
