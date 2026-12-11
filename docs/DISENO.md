@@ -27,7 +27,7 @@ Nada se instala en ningún celular: la API habla por internet con los servidores
 | Quién | Cómo entra | Qué hace |
 |---|---|---|
 | **Administrador** de la plataforma | Correo + contraseña → token JWT | Crea proyectos, genera y revoca API keys, ve estadísticas e historial |
-| **Proyecto** (ej. la tienda) | API key en la cabecera `x-api-key` | Registra contactos, crea plantillas y envía avisos |
+| **Proyecto** (ej. la tienda) | API key en la cabecera `Authorization: Bearer wk_...` | Registra contactos, crea plantillas y envía avisos |
 
 Dos zonas de rutas:
 
@@ -85,8 +85,8 @@ Un **Envío** es una petición del proyecto ("avisa de la orden 1042 a admin y t
 | id | uuid | |
 | nombre | texto | ej. "WanaStreet" |
 | slug | texto | único, ej. `wanastreet` |
-| telegramBotToken | texto | **cifrado** (AES-256-GCM); cada proyecto usa su propio bot |
-| telegramBotUsuario | texto | ej. `TiendaX_bot`, para armar el enlace de vinculación |
+| telegramBotToken | texto | **cifrado** (AES-256-GCM con `CIFRADO_CLAVE`, atado al id del proyecto); cada proyecto usa su propio bot |
+| telegramBotUsuario | texto | ej. `TiendaX_bot`, para armar el enlace de vinculación (lo escribe el admin; en el paso 6 se confirma con `getMe`) |
 | telegramWebhookSecretoHash | texto | hash del secreto que Telegram manda en cada aviso |
 | correoRemitente | texto | dirección "from", **dentro del dominio verificado** en Resend (ej. `avisos@wanastreet.pe`) |
 | correoNombreRemitente | texto | ej. "WanaStreet" |
@@ -101,8 +101,8 @@ Un **Envío** es una petición del proyecto ("avisa de la orden 1042 a admin y t
 | id | uuid | |
 | proyectoId | → Proyecto | |
 | nombre | texto | ej. "Servidor de producción" |
-| prefijo | texto | parte visible, ej. `wk_a1b2c3` |
-| hash | texto | SHA-256; la clave completa se muestra **una sola vez** |
+| prefijo | texto | parte visible, `wk_<id de 16 hex>`; la clave completa es `wk_<id>_<secreto de 256 bits>` (formato del `ApiKeyProvider` de `@nestjs/authentication`) |
+| hash | texto | SHA-256 en base64url; la clave completa se muestra **una sola vez** (respuesta con `Cache-Control: no-store`) |
 | permisos | lista | sección 3 |
 | ultimoUso | fecha | |
 | revocadaEn | fecha | si tiene fecha, ya no sirve |
@@ -246,7 +246,7 @@ El proyecto sale de la API key; no hace falta mandarlo en la ruta.
 
 ```http
 POST /v1/plantillas
-x-api-key: wk_a1b2c3...
+Authorization: Bearer wk_3f9a1c0b7d2e4a65_...
 
 { "clave": "orden_por_revisar",
   "telegramTexto": "🛒 Orden #{orden} pagada y pendiente de aprobación: {producto} talla {talla}, S/ {monto}. Revísala: {enlace}",
@@ -258,7 +258,7 @@ x-api-key: wk_a1b2c3...
 
 ```http
 POST /v1/envios
-x-api-key: wk_a1b2c3...
+Authorization: Bearer wk_3f9a1c0b7d2e4a65_...
 Idempotency-Key: orden-1042-por-revisar
 x-correlation-id: 7d2e...
 
@@ -334,7 +334,11 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 - Cambiar la contraseña no invalida los tokens ya emitidos (vencen solos en 8 h); para cortar el acceso de inmediato se desactiva el usuario. Más adelante: `passwordCambiadaEn` comparado con `iat`.
 - Las rutas del panel solo aceptan el JWT del panel; las de `/v1` solo aceptarán API keys (paso 5).
 - El admin se crea con `npm run admin:crear`, que lee `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD` (12+ caracteres) del `.env`; la contraseña se borra del `.env` después.
-- Nunca se borra un proyecto ni una API key: se desactiva o se revoca, para conservar el historial.
+- Nunca se borra un proyecto ni una API key: se desactiva o se revoca, para conservar el historial. Revocar de nuevo una clave ya revocada no cambia su fecha.
+- Máximo 20 API keys activas por proyecto (422 `LIMITE_CLAVES`). Un proyecto desactivado conserva sus claves, pero no funcionan mientras siga desactivado (lo revisa el guard del paso 5).
+- Un id de la ruta que no es uuid responde 404, igual que uno que no existe.
+- Crear, editar, desactivar un proyecto, cambiar el token del bot y crear o revocar claves quedan en los logs (`Auditoria`) con quién lo hizo, sin ningún secreto.
+- Las API keys viajan en `Authorization: Bearer wk_...` (como Stripe o Resend) y no en `x-api-key`: así las valida el `ApiKeyProvider` oficial, que compara el hash en tiempo constante. Cambio acordado con Gemini en el paso 4.
 
 ## 8. Formato de errores
 
@@ -353,7 +357,7 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 | 403 | `SIN_PERMISO` | La API key no tiene ese permiso |
 | 404 | `NO_ENCONTRADO` | No existe (o es de otro proyecto: nunca se revela) |
 | 409 | `YA_EXISTE`, `IDEMPOTENCIA_CONFLICTO` | Alias, clave o email repetido; misma clave de idempotencia con otro contenido |
-| 422 | `VARIABLE_FALTANTE`, `CONTACTO_SIN_TELEGRAM`, `CONTACTO_SIN_CORREO`, `PROYECTO_SIN_BOT`, `PLANTILLA_SIN_CANAL`, `ENLACE_INVALIDO`, `LIMITE_REINTENTOS` | Datos correctos pero no se puede enviar |
+| 422 | `VARIABLE_FALTANTE`, `CONTACTO_SIN_TELEGRAM`, `CONTACTO_SIN_CORREO`, `PROYECTO_SIN_BOT`, `PLANTILLA_SIN_CANAL`, `ENLACE_INVALIDO`, `LIMITE_REINTENTOS`, `LIMITE_CLAVES` | Datos correctos pero no se puede hacer (enviar, reintentar, crear otra clave) |
 | 429 | `DEMASIADAS_PETICIONES` | Se pasó un límite |
 | 413 | `CUERPO_DEMASIADO_GRANDE` | El cuerpo JSON pasa de 256 KB |
 | 500 | `ERROR_INTERNO` | Error inesperado: la respuesta es genérica y el detalle solo va al log, con el `correlationId` |
@@ -426,7 +430,7 @@ Propuesto por Gemini y ajustado por Claude (2026-12-11). Cada paso termina en al
 | 1 ✅ | Base NestJS, `docker-compose` (PostgreSQL + Mailpit para ver correos en local), Prisma con Neon, Swagger, **y primer despliegue en Vercel** | `GET /salud` responde con la base conectada, en local y en la URL de Vercel |
 | 2 ✅ | Formato de errores, `x-correlation-id`, logs en JSON sin secretos ni datos personales | Tests de respuestas 400, 404, 413, 500 y 503 con su `correlationId`; logs enmascarados |
 | 3 ✅ | Usuario ADMIN por *seed*, login con JWT de 8 h, revisión de `activo` en cada petición | Tests: login, 401 con usuario desactivado, `GET /panel/auth/yo` |
-| 4 | Proyectos y API keys `wk_` (hash), token del bot cifrado | Tests de cifrado; ninguna respuesta muestra secretos |
+| 4 ✅ | Proyectos y API keys `wk_` (hash), token del bot cifrado | Tests de cifrado; ninguna respuesta muestra secretos |
 | 5 | Guard de API key, permisos por clave, proyecto activo, límites en Redis | Tests de 401, 403 y 429 |
 | 6 | Contactos (paginados), códigos de vinculación, webhook de Telegram (*polling* en local) | Tests de código vencido o reusado, secreto inválido, 5 intentos por minuto |
 | 7 | Plantillas, armado con escape, validación de enlaces `https://` | Tests de `VARIABLE_FALTANTE` y de `javascript:` bloqueado |

@@ -14,7 +14,10 @@ export function configurarSwagger(app: INestApplication): void {
         'Para probar el panel: haz login en `POST /panel/auth/login` y el token queda puesto solo en Authorize.',
     )
     .setVersion('0.1.0')
-    .addApiKey({ type: 'apiKey', in: 'header', name: 'x-api-key' }, 'api-key')
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: 'wk_...', description: 'API key de un proyecto (rutas /v1)' },
+      'api-key',
+    )
     .addBearerAuth()
     .build();
 

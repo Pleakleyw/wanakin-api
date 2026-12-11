@@ -6,7 +6,7 @@ Su primer cliente es **WanaStreet**, una tienda de reventa de streetwear.
 
 **En línea:** https://wanakin-api.vercel.app (documentación Swagger) · [estado de la API](https://wanakin-api.vercel.app/salud)
 
-> **Estado:** en construcción. Pasos 1 a 3 de 11 terminados: base del proyecto, conexión a la base de datos, `GET /salud`, documentación Swagger, formato único de errores, `x-correlation-id` en respuestas y logs, y login del panel con JWT.
+> **Estado:** en construcción. Pasos 1 a 4 de 11 terminados: base del proyecto, conexión a la base de datos, `GET /salud`, documentación Swagger, formato único de errores, `x-correlation-id` en respuestas y logs, login del panel con JWT, y proyectos con API keys (guardadas como hash) y el token del bot cifrado.
 
 ## Errores y seguimiento
 
@@ -47,7 +47,7 @@ npm run start:dev
 
 ```bash
 npm test            # pruebas unitarias
-npm run test:e2e    # pruebas de punta a punta (la base de datos se simula)
+npm run test:e2e    # pruebas de punta a punta (PostgreSQL real en memoria con PGlite: no hace falta Docker)
 npm run lint
 ```
 

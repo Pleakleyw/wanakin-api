@@ -3,21 +3,42 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { AuthModule } from './auth/auth.module.js';
+import { FORMATO_CLAVE } from './comun/cifrado.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ProyectosModule } from './proyectos/proyectos.module.js';
 import { RaizController } from './raiz.controller.js';
 import { SaludModule } from './salud/salud.module.js';
 
 /** Variables de entorno: si falta una obligatoria, la app no arranca (en vez de fallar en la primera petición). */
 export const esquemaEntorno = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z
     .string({ error: 'Falta DATABASE_URL (conexión a PostgreSQL)' })
-    .regex(/^postgres(ql)?:\/\/.+/, 'DATABASE_URL debe empezar con postgresql://'),
+    .regex(
+      /^postgres(ql)?:\/\/.+/,
+      'DATABASE_URL debe empezar con postgresql://',
+    ),
   JWT_SECRET: z
-    .string({ error: 'Falta JWT_SECRET (clave para firmar los tokens del panel)' })
+    .string({
+      error: 'Falta JWT_SECRET (clave para firmar los tokens del panel)',
+    })
     // HS256 exige al menos 32 bytes; se genera con: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
-    .refine((valor) => Buffer.byteLength(valor) >= 32, 'JWT_SECRET debe tener al menos 32 bytes'),
+    .refine(
+      (valor) => Buffer.byteLength(valor) >= 32,
+      'JWT_SECRET debe tener al menos 32 bytes',
+    ),
+  CIFRADO_CLAVE: z
+    .string({
+      error: 'Falta CIFRADO_CLAVE (clave para cifrar los tokens de los bots)',
+    })
+    // 32 bytes en base64url; se genera con: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+    .regex(
+      FORMATO_CLAVE,
+      'CIFRADO_CLAVE debe ser de 32 bytes en base64url (43 caracteres)',
+    ),
 });
 
 @Module({
@@ -40,6 +61,7 @@ export const esquemaEntorno = z.object({
     PrismaModule,
     SaludModule,
     AuthModule,
+    ProyectosModule,
   ],
   controllers: [RaizController],
 })
