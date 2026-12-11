@@ -1,0 +1,27 @@
+# Dependencias y compilados
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Cliente de Prisma generado (se crea con `prisma generate`)
+src/generated/
+
+# Variables de entorno: NUNCA se suben
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# Herramientas locales de agentes (generadas por Nest CLI)
+.claude/
+.agents/

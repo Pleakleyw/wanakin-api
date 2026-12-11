@@ -1,0 +1,199 @@
+// Modelo de datos de Wanakin. Diseño completo en docs/DISENO.md (sección 4).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rol {
+  ADMIN
+}
+
+enum Canal {
+  TELEGRAM
+  CORREO
+}
+
+enum EstadoNotificacion {
+  PROCESANDO
+  ENVIADA
+  REINTENTANDO
+  FALLIDA
+}
+
+model Usuario {
+  id           String   @id @default(uuid()) @db.Uuid
+  /// Siempre en minúsculas (CHECK en la base de datos).
+  email        String   @unique
+  passwordHash String
+  nombre       String
+  rol          Rol      @default(ADMIN)
+  activo       Boolean  @default(true)
+  creadoEn     DateTime @default(now())
+
+  @@map("usuarios")
+}
+
+model Proyecto {
+  id                         String   @id @default(uuid()) @db.Uuid
+  nombre                     String
+  slug                       String   @unique
+  /// Cifrado con AES-256-GCM. Nunca se devuelve en una respuesta.
+  telegramBotToken           String?
+  telegramBotUsuario         String?
+  /// Hash del secreto que Telegram envía en cada aviso al webhook.
+  telegramWebhookSecretoHash String?
+  correoRemitente            String?
+  correoNombreRemitente      String?
+  correoResponderA           String?
+  limitePorMinuto            Int      @default(30)
+  activo                     Boolean  @default(true)
+  creadoEn                   DateTime @default(now())
+
+  apiKeys        ApiKey[]
+  contactos      Contacto[]
+  plantillas     Plantilla[]
+  envios         Envio[]
+  notificaciones Notificacion[]
+
+  @@map("proyectos")
+}
+
+model ApiKey {
+  id         String    @id @default(uuid()) @db.Uuid
+  proyectoId String    @db.Uuid
+  nombre     String
+  /// Parte visible de la clave, ej. wk_a1b2c3.
+  prefijo    String    @unique
+  /// SHA-256 de la clave completa.
+  hash       String    @unique
+  /// Ej. ["notificaciones:enviar", "contactos:leer"]. Se valida en el código.
+  permisos   String[]
+  ultimoUso  DateTime?
+  revocadaEn DateTime?
+  creadoEn   DateTime  @default(now())
+
+  proyecto Proyecto @relation(fields: [proyectoId], references: [id])
+  envios   Envio[]
+
+  @@index([proyectoId])
+  @@map("api_keys")
+}
+
+model Contacto {
+  id             String    @id @default(uuid()) @db.Uuid
+  proyectoId     String    @db.Uuid
+  alias          String
+  nombre         String
+  email          String?
+  telegramChatId String?
+  vinculadoEn    DateTime?
+  creadoEn       DateTime  @default(now())
+  /// Borrado lógico: el contacto deja de existir para la API, pero su historial de avisos se conserva.
+  eliminadoEn    DateTime?
+
+  proyecto       Proyecto            @relation(fields: [proyectoId], references: [id])
+  codigos        CodigoVinculacion[]
+  notificaciones Notificacion[]
+
+  // Un alias libre se puede reutilizar después de borrar el contacto que lo tenía.
+  @@unique([proyectoId, alias], where: { eliminadoEn: null })
+  // Un mismo chat de Telegram no se vincula a dos contactos activos del mismo proyecto.
+  @@unique([proyectoId, telegramChatId], where: { eliminadoEn: null })
+  @@index([proyectoId, creadoEn, id])
+  @@map("contactos")
+}
+
+model CodigoVinculacion {
+  id         String    @id @default(uuid()) @db.Uuid
+  contactoId String    @db.Uuid
+  codigo     String    @unique
+  expiraEn   DateTime
+  usadoEn    DateTime?
+  creadoEn   DateTime  @default(now())
+
+  contacto Contacto @relation(fields: [contactoId], references: [id], onDelete: Cascade)
+
+  @@index([contactoId])
+  @@index([expiraEn])
+  @@map("codigos_vinculacion")
+}
+
+model Plantilla {
+  id            String   @id @default(uuid()) @db.Uuid
+  proyectoId    String   @db.Uuid
+  clave         String
+  telegramTexto String?
+  correoAsunto  String?
+  correoHtml    String?
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  proyecto Proyecto @relation(fields: [proyectoId], references: [id])
+
+  @@unique([proyectoId, clave])
+  @@map("plantillas")
+}
+
+model Envio {
+  id                String   @id @default(uuid()) @db.Uuid
+  proyectoId        String   @db.Uuid
+  apiKeyId          String   @db.Uuid
+  claveIdempotencia String
+  /// Hash del cuerpo de la petición: detecta la misma clave con otro contenido.
+  huellaPeticion    String
+  plantillaClave    String
+  variables         Json
+  correlationId     String?
+  creadoEn          DateTime @default(now())
+
+  proyecto       Proyecto       @relation(fields: [proyectoId], references: [id])
+  apiKey         ApiKey         @relation(fields: [apiKeyId], references: [id])
+  notificaciones Notificacion[]
+
+  @@unique([proyectoId, claveIdempotencia])
+  @@index([proyectoId, creadoEn])
+  @@map("envios")
+}
+
+model Notificacion {
+  id                 String             @id @default(uuid()) @db.Uuid
+  envioId            String             @db.Uuid
+  /// Copia del proyecto del envío: filtra el historial sin unir tablas y refuerza el aislamiento.
+  proyectoId         String             @db.Uuid
+  contactoId         String             @db.Uuid
+  canal              Canal
+  asunto             String?
+  mensaje            String
+  estado             EstadoNotificacion @default(PROCESANDO)
+  intentos           Int                @default(0)
+  reintentosManuales Int                @default(0)
+  proximoIntentoEn   DateTime?
+  bloqueadaHasta     DateTime?
+  ultimoError        String?
+  /// Copia del x-correlation-id del envío, para filtrar y devolverlo sin unir tablas.
+  correlationId      String?
+  creadoEn           DateTime           @default(now())
+  enviadaEn          DateTime?
+
+  envio    Envio    @relation(fields: [envioId], references: [id])
+  proyecto Proyecto @relation(fields: [proyectoId], references: [id])
+  contacto Contacto @relation(fields: [contactoId], references: [id])
+
+  @@index([envioId])
+  // Historial paginado por cursor (creadoEn + id desempata las filas creadas en el mismo milisegundo).
+  @@index([proyectoId, creadoEn, id])
+  @@index([proyectoId, estado, creadoEn])
+  @@index([proyectoId, contactoId, creadoEn])
+  // Reintentos programados y barrido de notificaciones atascadas.
+  @@index([estado, proximoIntentoEn])
+  @@index([estado, bloqueadaHasta])
+  @@map("notificaciones")
+}

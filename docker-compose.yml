@@ -1,0 +1,26 @@
+# Servicios para desarrollar en local: `docker compose up -d`
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: wanakin
+      POSTGRES_PASSWORD: wanakin
+      POSTGRES_DB: wanakin
+    ports:
+      - '5432:5432'
+    volumes:
+      - datos-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wanakin']
+      interval: 5s
+      retries: 10
+
+  # Bandeja de correo falsa: los correos enviados en local se ven en http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '8025:8025'
+      - '1025:1025'
+
+volumes:
+  datos-postgres:
