@@ -38,4 +38,9 @@ async function bootstrap(): Promise<void> {
   await app.listen(process.env.PORT ?? 3000);
 }
 
-await bootstrap();
+// Sin await: en Vercel, listen() lo intercepta la plataforma y su promesa puede no
+// resolverse nunca; con un await arriba, el módulo no terminaría de cargar.
+bootstrap().catch((error: unknown) => {
+  console.error('No se pudo iniciar Wanakin', error);
+  process.exit(1);
+});
