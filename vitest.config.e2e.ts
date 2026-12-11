@@ -7,6 +7,9 @@ export default defineConfig({
     root: './',
     include: ['**/*.e2e-spec.ts'],
     // Valor de relleno: en las pruebas la base de datos se simula.
-    env: { DATABASE_URL: 'postgresql://prueba:prueba@localhost:5432/prueba' },
+    env: {
+      DATABASE_URL: 'postgresql://prueba:prueba@localhost:5432/prueba',
+      JWT_SECRET: 'clave-de-prueba-solo-para-tests-e2e-0123456789',
+    },
   },
 });

@@ -6,7 +6,7 @@ Su primer cliente es **WanaStreet**, una tienda de reventa de streetwear.
 
 **En línea:** https://wanakin-api.vercel.app (documentación Swagger) · [estado de la API](https://wanakin-api.vercel.app/salud)
 
-> **Estado:** en construcción. Pasos 1 y 2 de 11 terminados: base del proyecto, conexión a la base de datos, `GET /salud`, documentación Swagger, formato único de errores y `x-correlation-id` en respuestas y logs.
+> **Estado:** en construcción. Pasos 1 a 3 de 11 terminados: base del proyecto, conexión a la base de datos, `GET /salud`, documentación Swagger, formato único de errores, `x-correlation-id` en respuestas y logs, y login del panel con JWT.
 
 ## Errores y seguimiento
 
@@ -36,6 +36,7 @@ Necesitas Node.js 22.12 o superior y una base PostgreSQL (una rama de desarrollo
 npm install
 cp .env.example .env        # y completa DATABASE_URL y DIRECT_URL
 npm run db:migrate          # crea las tablas
+npm run build && npm run admin:crear   # crea el admin con ADMIN_EMAIL, ADMIN_NOMBRE y ADMIN_PASSWORD del .env
 npm run start:dev
 ```
 

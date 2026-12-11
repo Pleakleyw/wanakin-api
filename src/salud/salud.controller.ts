@@ -1,3 +1,4 @@
+import { Public } from '@nestjs/authentication';
 import { Controller, Get, Logger } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import { ErrorApi } from '../comun/error-api.js';
@@ -11,6 +12,7 @@ export interface RespuestaSalud {
   latenciaMs: number;
 }
 
+@Public()
 @ApiTags('Salud')
 @Controller('salud')
 export class SaludController {

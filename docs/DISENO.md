@@ -73,7 +73,7 @@ Un **Envío** es una petición del proyecto ("avisa de la orden 1042 a admin y t
 |---|---|---|
 | id | uuid | |
 | email | texto | único, siempre en minúsculas |
-| passwordHash | texto | bcrypt |
+| passwordHash | texto | scrypt (`PasswordHasher` de `@nestjs/authentication`) |
 | nombre | texto | |
 | rol | `ADMIN` | solo este en la fase 1 |
 | activo | sí/no | se revisa en **cada** petición, no solo al iniciar sesión |
@@ -312,7 +312,7 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 
 **Límites propios** (guardados en **Upstash Redis**, porque en Vercel cada petición puede correr en una máquina distinta y la memoria no se comparte)
 - Envíos por minuto por proyecto (`limitePorMinuto`); al pasarse, 429.
-- Login: 5 intentos por minuto por IP.
+- Login: 5 intentos por minuto por IP (llega en el paso 5 con Redis; importa porque cada intento cuesta un hash scrypt de ~128 MiB).
 - Webhook de Telegram: 5 intentos de código por minuto por chat, para que nadie adivine códigos.
 
 **Plantillas y seguridad del contenido**
@@ -327,9 +327,13 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 - Cuando la persona escribe `/start <codigo>` al bot, la API guarda su `chat_id` y le responde "Listo, ya recibirás avisos de <proyecto>".
 
 **Seguridad general**
-- Contraseñas con bcrypt; API keys y secreto del webhook guardados como hash; token del bot cifrado.
+- Contraseñas con scrypt (`PasswordHasher` de Nest, que compara en tiempo constante y verifica un hash falso si el correo no existe); API keys y secreto del webhook guardados como hash; token del bot cifrado.
 - El webhook de Telegram se valida con la cabecera secreta; las llamadas de QStash, con su firma.
-- JWT de 8 horas; en cada petición se revisa que el usuario siga activo.
+- JWT de 8 horas (HS256, `JWT_SECRET` de 32+ bytes, issuer `wanakin`, audience `wanakin-panel`), sin refresh tokens en la fase 1; en cada petición se carga el usuario de la base y se revisa que siga activo, así desactivarlo corta su token al instante. El rol se lee de la base, nunca del token.
+- Login: correo inexistente, contraseña mala y usuario inactivo responden igual (401 `NO_AUTENTICADO` "Correo o contraseña incorrectos").
+- Cambiar la contraseña no invalida los tokens ya emitidos (vencen solos en 8 h); para cortar el acceso de inmediato se desactiva el usuario. Más adelante: `passwordCambiadaEn` comparado con `iat`.
+- Las rutas del panel solo aceptan el JWT del panel; las de `/v1` solo aceptarán API keys (paso 5).
+- El admin se crea con `npm run admin:crear`, que lee `ADMIN_EMAIL`, `ADMIN_NOMBRE` y `ADMIN_PASSWORD` (12+ caracteres) del `.env`; la contraseña se borra del `.env` después.
 - Nunca se borra un proyecto ni una API key: se desactiva o se revoca, para conservar el historial.
 
 ## 8. Formato de errores
@@ -421,7 +425,7 @@ Propuesto por Gemini y ajustado por Claude (2026-12-11). Cada paso termina en al
 |---|---|---|
 | 1 ✅ | Base NestJS, `docker-compose` (PostgreSQL + Mailpit para ver correos en local), Prisma con Neon, Swagger, **y primer despliegue en Vercel** | `GET /salud` responde con la base conectada, en local y en la URL de Vercel |
 | 2 ✅ | Formato de errores, `x-correlation-id`, logs en JSON sin secretos ni datos personales | Tests de respuestas 400, 404, 413, 500 y 503 con su `correlationId`; logs enmascarados |
-| 3 | Usuario ADMIN por *seed*, login con JWT de 8 h, revisión de `activo` en cada petición | Tests: login, 401 con usuario desactivado, `GET /panel/auth/yo` |
+| 3 ✅ | Usuario ADMIN por *seed*, login con JWT de 8 h, revisión de `activo` en cada petición | Tests: login, 401 con usuario desactivado, `GET /panel/auth/yo` |
 | 4 | Proyectos y API keys `wk_` (hash), token del bot cifrado | Tests de cifrado; ninguna respuesta muestra secretos |
 | 5 | Guard de API key, permisos por clave, proyecto activo, límites en Redis | Tests de 401, 403 y 429 |
 | 6 | Contactos (paginados), códigos de vinculación, webhook de Telegram (*polling* en local) | Tests de código vencido o reusado, secreto inválido, 5 intentos por minuto |

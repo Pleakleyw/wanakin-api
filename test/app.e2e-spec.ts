@@ -1,16 +1,15 @@
+import { Public } from '@nestjs/authentication';
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { z } from 'zod';
-import { AppModule } from '../src/app.module.js';
 import { correlationIdActual } from '../src/comun/correlacion.js';
-import { configurarApp } from '../src/configurar-app.js';
-import { PrismaService } from '../src/prisma/prisma.service.js';
+import { crearApp } from './crear-app.js';
 
 const esquemaEco = z.object({ nombre: z.string().min(1), cantidad: z.number().int().positive() });
 
 /** Rutas que existen solo en estas pruebas, para provocar cada tipo de error. */
+@Public()
 @Controller('prueba')
 class ControladorPrueba {
   @Get('falla')
@@ -34,18 +33,7 @@ describe('Wanakin (e2e)', () => {
   beforeEach(async () => {
     prisma.$queryRaw.mockReset();
     // La base de datos se simula: estas pruebas no necesitan PostgreSQL.
-    const modulo = await Test.createTestingModule({
-      imports: [AppModule],
-      controllers: [ControladorPrueba],
-    })
-      .overrideProvider(PrismaService)
-      .useValue(prisma)
-      .compile();
-
-    // Igual que main.ts: sin lector de cuerpo propio de Nest, y configurarApp completo.
-    app = modulo.createNestApplication<NestExpressApplication>({ bodyParser: false, logger: false });
-    configurarApp(app);
-    await app.init();
+    app = await crearApp({ prisma, controladores: [ControladorPrueba] });
   });
 
   afterEach(async () => {
