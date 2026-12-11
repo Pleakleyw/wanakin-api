@@ -226,6 +226,7 @@ El proyecto sale de la API key; no hace falta mandarlo en la ruta.
 | GET | `/v1/plantillas/:clave` | `plantillas:leer` | Ver plantilla |
 | PATCH | `/v1/plantillas/:clave` | `plantillas:escribir` | Editar |
 | DELETE | `/v1/plantillas/:clave` | `plantillas:escribir` | Borrar |
+| POST | `/v1/plantillas/:clave/vista-previa` | `plantillas:leer` | Arma la plantilla con unas variables sin enviar nada (mismas reglas que un envío) |
 | POST | `/v1/envios` | `notificaciones:enviar` | **Enviar un aviso** |
 | GET | `/v1/envios/:id` | `notificaciones:leer` | Estado de un envío y de sus notificaciones |
 | GET | `/v1/notificaciones` | `notificaciones:leer` | Historial con filtros (estado, contacto, canal, fechas) |
@@ -324,7 +325,13 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 - Si falta una variable → 422 `VARIABLE_FALTANTE`. Las que sobran se ignoran.
 - Si se pide un canal que la plantilla no tiene → 422 `PLANTILLA_SIN_CANAL`.
 - Los valores de las variables **se escapan** en el correo (HTML) y en Telegram (se envía con `parse_mode: HTML`, también escapado). Un producto llamado `<b>Dunk</b>` se muestra tal cual, no rompe nada.
-- Las variables cuyo nombre empieza con `enlace` o `url` deben ser `https://`. Así nadie puede meter un `javascript:` en un botón del correo.
+- Las variables cuyo nombre empieza con `enlace` o `url` (en cualquier mayúscula) deben empezar con `https://`, sin espacios y sin usuario ni contraseña (`https://wanastreet.pe@sitio-falso.com` se rechaza) → 422 `ENLACE_INVALIDO`. Así nadie puede meter un `javascript:` en un botón del correo.
+- Variables con `{nombre}` (letras, números y `_`). Lo que no calce, como las llaves del CSS, queda como texto. Se reemplaza todo en una sola pasada: si un valor trae `{otra}`, no se vuelve a reemplazar.
+- El escape cambia `& < > " '`; la comilla simple va como `&#39;` porque Telegram no entiende `&apos;`. En el HTML, las variables de atributos van entre comillas (`href="{enlace}"`).
+- El asunto es texto plano: sin escape, pero sin saltos de línea ni caracteres de control. Si queda vacío → 422.
+- Telegram armado de más de 4096 caracteres → 422 `MENSAJE_DEMASIADO_LARGO` (recortarlo podría romper el HTML o el enlace).
+- Límites al guardar: Telegram 4096 caracteres, asunto 200, HTML del correo 100 KB (medido en bytes). Al menos un canal, y el asunto y el cuerpo del correo van juntos; al editar se revisa sobre el resultado final, con la fila bloqueada para que dos ediciones a la vez no la dejen sin canales.
+- La clave de la plantilla no se cambia. Borrarla es definitivo (los envíos guardan su clave como texto).
 
 **Contactos y vinculación**
 - Enviar por Telegram a quien no lo tiene vinculado → `CONTACTO_SIN_TELEGRAM`; por correo sin email → `CONTACTO_SIN_CORREO`.
@@ -372,7 +379,7 @@ Respuesta (2 personas × 2 canales = 4 notificaciones):
 | 403 | `SIN_PERMISO` | La API key no tiene ese permiso |
 | 404 | `NO_ENCONTRADO` | No existe (o es de otro proyecto: nunca se revela) |
 | 409 | `YA_EXISTE`, `IDEMPOTENCIA_CONFLICTO` | Alias, clave o email repetido; misma clave de idempotencia con otro contenido |
-| 422 | `VARIABLE_FALTANTE`, `CONTACTO_SIN_TELEGRAM`, `CONTACTO_SIN_CORREO`, `PROYECTO_SIN_BOT`, `PLANTILLA_SIN_CANAL`, `ENLACE_INVALIDO`, `LIMITE_REINTENTOS`, `LIMITE_CLAVES` | Datos correctos pero no se puede hacer (enviar, reintentar, crear otra clave) |
+| 422 | `VARIABLE_FALTANTE`, `CONTACTO_SIN_TELEGRAM`, `CONTACTO_SIN_CORREO`, `PROYECTO_SIN_BOT`, `PLANTILLA_SIN_CANAL`, `ENLACE_INVALIDO`, `MENSAJE_DEMASIADO_LARGO`, `LIMITE_REINTENTOS`, `LIMITE_CLAVES` | Datos correctos pero no se puede hacer (enviar, reintentar, crear otra clave) |
 | 429 | `DEMASIADAS_PETICIONES` | Se pasó un límite |
 | 413 | `CUERPO_DEMASIADO_GRANDE` | El cuerpo JSON pasa de 256 KB |
 | 500 | `ERROR_INTERNO` | Error inesperado: la respuesta es genérica y el detalle solo va al log, con el `correlationId` |
@@ -448,7 +455,7 @@ Propuesto por Gemini y ajustado por Claude (2026-12-11). Cada paso termina en al
 | 4 ✅ | Proyectos y API keys `wk_` (hash), token del bot cifrado | Tests de cifrado; ninguna respuesta muestra secretos |
 | 5 ✅ | Guard de API key, permisos por clave, proyecto activo, límites en Redis | Tests de 401, 403 y 429 |
 | 6 ✅ | Contactos (paginados), códigos de vinculación, webhook de Telegram (*polling* en local) | Tests de código vencido o reusado, secreto inválido, 5 intentos por minuto |
-| 7 | Plantillas, armado con escape, validación de enlaces `https://` | Tests de `VARIABLE_FALTANTE` y de `javascript:` bloqueado |
+| 7 ✅ | Plantillas, armado con escape, validación de enlaces `https://` | Tests de `VARIABLE_FALTANTE` y de `javascript:` bloqueado |
 | 8 | `POST /v1/envios`: validación completa, Envío + notificaciones, idempotencia | Test: 2 peticiones iguales a la vez → 1 solo envío; 409 con otro contenido |
 | 9 | Envío real por Telegram y Resend, errores temporales vs definitivos | Tests con proveedores simulados + prueba real a tu Telegram y tu correo |
 | 10 | Reintentos con QStash, reclamo atómico, reintento manual, barrido diario | Test: 2 procesos reclaman la misma notificación → 1 solo envío; FALLIDA tras 5 intentos |

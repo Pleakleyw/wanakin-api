@@ -10,6 +10,7 @@ import { RaizController } from './raiz.controller.js';
 import { SaludModule } from './salud/salud.module.js';
 import { V1Module } from './v1/v1.module.js';
 import { ContactosModule } from './contactos/contactos.module.js';
+import { PlantillasModule } from './plantillas/plantillas.module.js';
 import { TelegramModule } from './telegram/telegram.module.js';
 
 /** Una variable opcional: vacía (`NOMBRE=` en el .env) cuenta como que no está. */
@@ -95,6 +96,7 @@ export const esquemaEntorno = z
     ProyectosModule,
     V1Module,
     ContactosModule,
+    PlantillasModule,
     TelegramModule,
   ],
   controllers: [RaizController],
